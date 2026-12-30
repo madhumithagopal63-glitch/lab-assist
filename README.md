@@ -55,7 +55,8 @@ persistence, and reset behavior.
 
 Main-branch deployment packages the checked-in `site/version.json` version,
 stamps the exact run/build/commit metadata, then uses the protected workflow.
-`workflow_dispatch` supports deploy, exact-artifact redeploy, and rollback. Use
+`workflow_dispatch` supports validation-only checks, deploy, exact-artifact
+redeploy, and rollback. Validation-only skips packaging and Azure entirely. Use
 the original Actions artifact and run ID when redeploying; do not rebuild an old
 release from source.
 
