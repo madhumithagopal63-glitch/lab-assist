@@ -25,3 +25,9 @@ crash.*.log
 .DS_Store
 Thumbs.db
 .vscode/
+
+.terraform/
+*.tfstate*
+*.tfplan
+evidence/local/tfplan-post-migrate
+.env*
