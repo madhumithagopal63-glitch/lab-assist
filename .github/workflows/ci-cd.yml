@@ -11,8 +11,8 @@ on:
         description: Protected operation to run
         required: true
         type: choice
-        options: [deploy, redeploy, rollback]
-        default: deploy
+        options: [validate-only, deploy, redeploy, rollback]
+        default: validate-only
       source_run_id:
         description: Original Actions run ID (redeploy only)
         required: false
@@ -129,6 +129,7 @@ jobs:
       needs.validate.result == 'success' &&
       (needs.package.result == 'success' || needs.package.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_dispatch' || inputs.action != 'validate-only') &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [validate, package]
     runs-on: ubuntu-latest
