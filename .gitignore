@@ -1,0 +1,27 @@
+# Terraform working data and sensitive state/plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+*.tfvars.json
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+
+# Local credentials, keys, and generated bundles
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.zip
+*.sha256
+*.log
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/

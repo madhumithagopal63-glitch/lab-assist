@@ -1,0 +1,155 @@
+]633;E;echo "=== ACCOUNT ===";ccdbb909-112f-4577-976a-721266c5a145]633;C=== ACCOUNT ===
+{
+  "environmentName": "AzureCloud",
+  "homeTenantId": "09af093f-06a6-4805-be6d-453be6a1a85e",
+  "id": "44d80e79-9051-4a78-b819-ed7e1db15997",
+  "isDefault": true,
+  "managedByTenants": [],
+  "name": "Azure subscription 1",
+  "state": "Enabled",
+  "tenantDefaultDomain": "directordevprosys.onmicrosoft.com",
+  "tenantDisplayName": "Default Directory",
+  "tenantId": "09af093f-06a6-4805-be6d-453be6a1a85e",
+  "user": {
+    "name": "birlasoft12@directordevprosys.onmicrosoft.com",
+    "type": "user"
+  }
+}
+=== STORAGE ACCOUNT ===
+{
+  "accessTier": "Hot",
+  "accountMigrationInProgress": null,
+  "allowBlobPublicAccess": false,
+  "allowCrossTenantDelegationSas": false,
+  "allowCrossTenantReplication": false,
+  "allowSharedKeyAccess": false,
+  "allowSharedKeyAccessForServices": null,
+  "allowedCopyScope": null,
+  "azureFilesIdentityBasedAuthentication": null,
+  "blobRestoreStatus": null,
+  "creationTime": "2026-12-30T04:40:55.932521+00:00",
+  "customDomain": null,
+  "dataCollaborationPolicyProperties": null,
+  "defaultToOAuthAuthentication": false,
+  "dnsEndpointType": "Standard",
+  "dualStackEndpointPreference": null,
+  "enableExtendedGroups": null,
+  "enableHttpsTrafficOnly": true,
+  "enableNfsV3": false,
+  "encryption": {
+    "encryptionIdentity": null,
+    "keySource": "Microsoft.Storage",
+    "keyVaultProperties": null,
+    "requireInfrastructureEncryption": null,
+    "services": {
+      "blob": {
+        "enabled": true,
+        "keyType": "Account",
+        "lastEnabledTime": "2026-12-30T04:40:56.094402+00:00"
+      },
+      "file": {
+        "enabled": true,
+        "keyType": "Account",
+        "lastEnabledTime": "2026-12-30T04:40:56.094402+00:00"
+      },
+      "queue": null,
+      "table": null
+    }
+  },
+  "extendedLocation": null,
+  "failoverInProgress": null,
+  "geoPriorityReplicationStatus": null,
+  "geoReplicationStats": null,
+  "id": "/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourceGroups/RG-Birlasoft12/providers/Microsoft.Storage/storageAccounts/labassistbirlas12a6b20f",
+  "identity": {
+    "principalId": null,
+    "tenantId": null,
+    "type": "None",
+    "userAssignedIdentities": null
+  },
+  "immutableStorageWithVersioning": null,
+  "isHnsEnabled": false,
+  "isLocalUserEnabled": true,
+  "isSftpEnabled": false,
+  "isSkuConversionBlocked": null,
+  "keyCreationTime": {
+    "key1": "2026-12-30T04:40:56.090644+00:00",
+    "key2": "2026-12-30T04:40:56.090644+00:00"
+  },
+  "keyPolicy": null,
+  "kind": "StorageV2",
+  "largeFileSharesState": null,
+  "lastGeoFailoverTime": null,
+  "location": "centralindia",
+  "minimumTlsVersion": "TLS1_2",
+  "name": "labassistbirlas12a6b20f",
+  "networkRuleSet": {
+    "bypass": "AzureServices",
+    "defaultAction": "Allow",
+    "ipRules": [],
+    "ipv6Rules": [],
+    "resourceAccessRules": [],
+    "virtualNetworkRules": []
+  },
+  "placement": null,
+  "primaryEndpoints": {
+    "blob": "https://labassistbirlas12a6b20f.blob.core.windows.net/",
+    "dfs": "https://labassistbirlas12a6b20f.dfs.core.windows.net/",
+    "file": "https://labassistbirlas12a6b20f.file.core.windows.net/",
+    "internetEndpoints": null,
+    "ipv6Endpoints": null,
+    "microsoftEndpoints": null,
+    "queue": "https://labassistbirlas12a6b20f.queue.core.windows.net/",
+    "table": "https://labassistbirlas12a6b20f.table.core.windows.net/",
+    "web": "https://labassistbirlas12a6b20f.z29.web.core.windows.net/"
+  },
+  "primaryLocation": "centralindia",
+  "privateEndpointConnections": [],
+  "provisioningState": "Succeeded",
+  "publicNetworkAccess": "Enabled",
+  "resourceGroup": "RG-Birlasoft12",
+  "routingPreference": null,
+  "sasPolicy": null,
+  "secondaryEndpoints": null,
+  "secondaryLocation": null,
+  "sku": {
+    "name": "Standard_LRS",
+    "tier": "Standard"
+  },
+  "statusOfPrimary": "available",
+  "statusOfSecondary": null,
+  "storageAccountSkuConversionStatus": null,
+  "systemData": null,
+  "tags": {
+    "environment": "training",
+    "managed_by": "terraform",
+    "project": "labassist",
+    "team": "Birlasoft12"
+  },
+  "turboTier": null,
+  "type": "Microsoft.Storage/storageAccounts",
+  "zones": null
+}
+=== BLOB LIST (LOGIN) ===
+ERROR: 
+You do not have the required permissions needed to perform this operation.
+Depending on your operation, you may need to be assigned one of the following roles:
+    "Storage Blob Data Owner"
+    "Storage Blob Data Contributor"
+    "Storage Blob Data Reader"
+    "Storage Queue Data Contributor"
+    "Storage Queue Data Reader"
+    "Storage Table Data Contributor"
+    "Storage Table Data Reader"
+
+If you want to use the old authentication method and allow querying for the right account key, please use the "--auth-mode" parameter and "key" value.
+                    
+ERROR: (AuthorizationFailed) The client 'birlasoft12@directordevprosys.onmicrosoft.com' with object id '56a4fc68-be2c-49d3-837f-1a2f7181e887' does not have authorization to perform action 'Microsoft.Authorization/roleAssignments/write' over scope '/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourceGroups/RG-Birlasoft12/providers/Microsoft.Storage/storageAccounts/labassisttfstate12/providers/Microsoft.Authorization/roleAssignments/e31677d2-fc8a-42eb-a1af-a5fa448a8720' or the scope is invalid. If access was recently granted, please refresh your credentials.
+Code: AuthorizationFailed
+Message: The client 'birlasoft12@directordevprosys.onmicrosoft.com' with object id '56a4fc68-be2c-49d3-837f-1a2f7181e887' does not have authorization to perform action 'Microsoft.Authorization/roleAssignments/write' over scope '/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourceGroups/RG-Birlasoft12/providers/Microsoft.Storage/storageAccounts/labassisttfstate12/providers/Microsoft.Authorization/roleAssignments/e31677d2-fc8a-42eb-a1af-a5fa448a8720' or the scope is invalid. If access was recently granted, please refresh your credentials.
+Name                         Blob Type    Blob Tier    Length    Content Type      Last Modified              Snapshot
+---------------------------  -----------  -----------  --------  ----------------  -------------------------  ----------
+labassist.terraform.tfstate  BlockBlob    Hot          85465     application/json  2026-12-30T17:20:24+00:00
+Name                         Blob Type    Blob Tier    Length    Content Type      Last Modified              Snapshot
+---------------------------  -----------  -----------  --------  ----------------  -------------------------  ----------
+labassist.terraform.tfstate  BlockBlob    Hot          83353     application/json  2026-12-30T17:22:59+00:00

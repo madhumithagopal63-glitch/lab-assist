@@ -1,0 +1,361 @@
+name: LabAssist CI and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Protected operation to run
+        required: true
+        type: choice
+        options: [deploy, redeploy, rollback]
+        default: deploy
+      source_run_id:
+        description: Original Actions run ID (redeploy only)
+        required: false
+        type: string
+      artifact_name:
+        description: Exact immutable package name (redeploy only)
+        required: false
+        type: string
+      release_id:
+        description: Retained version-build ID (rollback only)
+        required: false
+        type: string
+      expected_sha256:
+        description: Exact retained ZIP SHA-256 (rollback only)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate frontend, tests, and offline Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+      - name: Set up trainer-approved Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Validate static assets
+        run: python3 scripts/validate-assets.py
+      - name: Check JavaScript syntax
+        run: |
+          node --check site/app.js
+          node --check site/tickets.js
+      - name: Run baseline and v2 tests
+        run: node --test tests/tickets.test.js
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra fmt -check -recursive
+      - name: Initialize Terraform without backend credentials
+        run: terraform -chdir=infra init -backend=false -input=false
+      - name: Validate Terraform
+        run: terraform -chdir=infra validate
+
+  package:
+    name: Stamp and package static site
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.package.outputs.artifact }}
+      version: ${{ steps.package.outputs.version }}
+      build_id: ${{ steps.package.outputs.build_id }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Stamp release metadata and create ZIP
+        id: package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BUILD_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          VERSION="$(node -p "require('./site/version.json').version")"
+          node - "$BUILD_ID" "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" <<'NODE'
+          const fs = require("node:fs");
+          const [build, commit, runUrl] = process.argv.slice(2);
+          const path = "site/version.json";
+          const version = JSON.parse(fs.readFileSync(path, "utf8"));
+          version.build = build;
+          version.commit = commit;
+          version.release = `${version.version}+${build}`;
+          version.run_url = runUrl;
+          fs.writeFileSync(path, `${JSON.stringify(version, null, 2)}\n`);
+          NODE
+          ARTIFACT="labassist-${VERSION}-${BUILD_ID}"
+          (cd site && zip -q -r "../${ARTIFACT}.zip" .)
+          sha256sum "${ARTIFACT}.zip" > "${ARTIFACT}.zip.sha256"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d ' ' -f 1 "${ARTIFACT}.zip.sha256")" >> "$GITHUB_OUTPUT"
+      - name: Upload immutable workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: |
+            ${{ steps.package.outputs.artifact }}.zip
+            ${{ steps.package.outputs.artifact }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 90
+      - name: Summarize package
+        shell: bash
+        run: |
+          {
+            echo "## LabAssist package"
+            echo "- Run: ${GITHUB_RUN_ID} (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Artifact: ${{ steps.package.outputs.artifact }}"
+            echo "- SHA-256: ${{ steps.package.outputs.sha256 }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Protected Azure deploy, redeploy, or rollback
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      (needs.package.result == 'success' || needs.package.result == 'skipped') &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [validate, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: ${{ vars.GH_ENV_NAME }}
+    concurrency:
+      group: labassist-${{ vars.TEAM_ID }}-cloud
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MODE: ${{ inputs.action || 'deploy' }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_SA: ${{ vars.TFSTATE_SA }}
+      TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+      TFSTATE_KEY: ${{ vars.TFSTATE_KEY }}
+      PROJECT_NAME: labassist
+      TEAM_ID: ${{ vars.TEAM_ID }}
+      ENVIRONMENT: training
+      RESOURCE_GROUP_NAME: ${{ vars.RG_NAME }}
+      LOCATION: ${{ vars.LOCATION }}
+      VM_NAME: ${{ vars.VM_NAME }}
+      VM_SIZE: ${{ vars.VM_SIZE }}
+      ADMIN_USERNAME: ${{ vars.ADMIN_USERNAME }}
+      SSH_PUBLIC_KEY: ${{ vars.SSH_PUBLIC_KEY }}
+      ALLOWED_SSH_CIDRS: ${{ vars.ALLOWED_SSH_CIDRS }}
+      VNET_ADDRESS_SPACE: ${{ vars.VNET_ADDRESS_SPACE }}
+      SUBNET_ADDRESS_PREFIX: ${{ vars.SUBNET_ADDRESS_PREFIX }}
+      VM_MANAGED_IDENTITY_ID: ${{ vars.UAMI_RESOURCE_ID }}
+      VM_UAMI_CLIENT_ID: ${{ vars.VM_UAMI_CLIENT_ID }}
+      ARTIFACT_STORAGE_ACCOUNT: ${{ vars.ARTIFACT_STORAGE_ACCOUNT }}
+      ARTIFACT_CONTAINER: ${{ vars.ARTIFACT_CONTAINER }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Azure login with GitHub OIDC
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0; trainer must approve this SHA
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - name: Set up trainer-approved Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ vars.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Build protected Terraform variables and initialize remote state
+        if: env.MODE == 'deploy'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          required=(AZURE_SUBSCRIPTION_ID AZURE_TENANT_ID AZURE_CLIENT_ID TFSTATE_RESOURCE_GROUP TFSTATE_SA TFSTATE_CONTAINER TFSTATE_KEY TEAM_ID RESOURCE_GROUP_NAME LOCATION VM_NAME VM_SIZE ADMIN_USERNAME SSH_PUBLIC_KEY ALLOWED_SSH_CIDRS VNET_ADDRESS_SPACE SUBNET_ADDRESS_PREFIX VM_MANAGED_IDENTITY_ID VM_UAMI_CLIENT_ID ARTIFACT_STORAGE_ACCOUNT ARTIFACT_CONTAINER)
+          for name in "${required[@]}"; do
+            [[ -n "${!name}" ]] || { echo "Missing required GitHub variable: $name" >&2; exit 64; }
+          done
+          printf '%s\n' "$SSH_PUBLIC_KEY" > "$RUNNER_TEMP/labassist.pub"
+          jq -n \
+            --arg subscription_id "$AZURE_SUBSCRIPTION_ID" \
+            --arg project_name "$PROJECT_NAME" \
+            --arg team_id "$TEAM_ID" \
+            --arg environment "$ENVIRONMENT" \
+            --arg resource_group_name "$RESOURCE_GROUP_NAME" \
+            --arg location "$LOCATION" \
+            --arg vm_name "$VM_NAME" \
+            --arg vm_size "$VM_SIZE" \
+            --arg admin_username "$ADMIN_USERNAME" \
+            --arg ssh_public_key_path "$RUNNER_TEMP/labassist.pub" \
+            --argjson allowed_ssh_cidrs "$ALLOWED_SSH_CIDRS" \
+            --argjson vnet_address_space "$VNET_ADDRESS_SPACE" \
+            --arg subnet_address_prefix "$SUBNET_ADDRESS_PREFIX" \
+            --arg vm_managed_identity_id "$VM_MANAGED_IDENTITY_ID" \
+            --arg artifact_storage_account_name "$ARTIFACT_STORAGE_ACCOUNT" \
+            --arg artifact_container_name "$ARTIFACT_CONTAINER" \
+            '{subscription_id:$subscription_id,project_name:$project_name,team_id:$team_id,environment:$environment,resource_group_name:$resource_group_name,location:$location,vm_name:$vm_name,vm_size:$vm_size,admin_username:$admin_username,ssh_public_key_path:$ssh_public_key_path,allowed_ssh_cidrs:$allowed_ssh_cidrs,vnet_address_space:$vnet_address_space,subnet_address_prefix:$subnet_address_prefix,vm_managed_identity_id:$vm_managed_identity_id,artifact_storage_account_name:$artifact_storage_account_name,artifact_container_name:$artifact_container_name}' \
+            > "$RUNNER_TEMP/team.tfvars.json"
+          terraform -chdir=infra init -input=false -lock-timeout=5m \
+            -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+            -backend-config="storage_account_name=$TFSTATE_SA" \
+            -backend-config="container_name=$TFSTATE_CONTAINER" \
+            -backend-config="key=$TFSTATE_KEY" \
+            -backend-config="use_azuread_auth=true" \
+            -backend-config="use_oidc=true"
+          state_list="$(terraform -chdir=infra state list)"
+          for address in \
+            azurerm_linux_virtual_machine.labassist \
+            azurerm_network_interface.labassist \
+            azurerm_network_security_group.labassist \
+            azurerm_public_ip.labassist \
+            azurerm_subnet.labassist \
+            azurerm_virtual_network.labassist; do
+            grep -Fxq "$address" <<<"$state_list" || {
+              echo "Remote state is missing $address. Migrate/seed the approved team state before deploying." >&2
+              exit 1
+            }
+          done
+      - name: Plan, reject destroys, and apply the exact saved plan
+        id: infrastructure
+        if: env.MODE == 'deploy'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          plan="$RUNNER_TEMP/labassist.tfplan"
+          terraform -chdir=infra plan -input=false -lock-timeout=5m -var-file="$RUNNER_TEMP/team.tfvars.json" -out="$plan"
+          terraform -chdir=infra show -json "$plan" | jq -e '[.resource_changes[]?.change.actions[]? | select(. == "delete")] | length == 0' >/dev/null || {
+            echo "Plan includes a delete or replacement; refusing automatic apply." >&2
+            exit 1
+          }
+          terraform -chdir=infra apply -input=false -lock-timeout=5m "$plan"
+      - name: Roll back the retained exact release
+        id: rollback
+        if: env.MODE == 'rollback'
+        shell: bash
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$RELEASE_ID" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._-]{1,120}$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          command="sudo /usr/local/sbin/labassist-rollback $(printf '%q' "$RELEASE_ID") $(printf '%q' "$EXPECTED_SHA256")"
+          output="$(az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts "$command" --query 'value[].message' -o tsv)"
+          printf '%s\n' "$output"
+          grep -F "ROLLBACK_OK release=$RELEASE_ID sha256=$EXPECTED_SHA256" <<<"$output"
+          version="${RELEASE_ID%%-*}"
+          build="${RELEASE_ID#*-}"
+          smoke="$(az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts "sudo /usr/local/sbin/labassist-verify $(printf '%q' "$version") $(printf '%q' "$build")" --query 'value[].message' -o tsv)"
+          printf '%s\n' "$smoke"
+          grep -F "VERIFY_OK version=$version build=$build" <<<"$smoke"
+      - name: Download, verify, upload, and deploy the exact release artifact
+        id: release
+        if: env.MODE == 'deploy' || env.MODE == 'redeploy'
+        shell: bash
+        env:
+          CURRENT_ARTIFACT: ${{ needs.package.outputs.artifact_name }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_ARTIFACT: ${{ inputs.artifact_name }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$MODE" == "redeploy" ]]; then
+            [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && -n "$SOURCE_ARTIFACT" ]]
+            run_id="$SOURCE_RUN_ID"
+            artifact="$SOURCE_ARTIFACT"
+          else
+            run_id="$GITHUB_RUN_ID"
+            artifact="$CURRENT_ARTIFACT"
+          fi
+          [[ "$artifact" =~ ^labassist-[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._-]+$ ]]
+          release_dir="$RUNNER_TEMP/release"
+          mkdir -p "$release_dir"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$release_dir"
+          zip_file="$release_dir/$artifact.zip"
+          checksum_file="$zip_file.sha256"
+          [[ -s "$zip_file" && -s "$checksum_file" ]]
+          (cd "$release_dir" && sha256sum --check "$(basename "$checksum_file")")
+          version="$(unzip -p "$zip_file" version.json | jq -er '.version')"
+          build="$(unzip -p "$zip_file" version.json | jq -er '.build')"
+          commit="$(unzip -p "$zip_file" version.json | jq -er '.commit')"
+          [[ "$artifact" == "labassist-$version-$build" ]]
+          [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]
+          zip_blob="$artifact.zip"
+          sum_blob="$artifact.zip.sha256"
+          zip_exists="$(az storage blob exists --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$zip_blob" --query exists -o tsv)"
+          sum_exists="$(az storage blob exists --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$sum_blob" --query exists -o tsv)"
+          if [[ "$zip_exists" == true && "$sum_exists" == true ]]; then
+            az storage blob download --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$zip_blob" --file "$RUNNER_TEMP/remote.zip" --only-show-errors --output none
+            az storage blob download --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$sum_blob" --file "$RUNNER_TEMP/remote.zip.sha256" --only-show-errors --output none
+            cmp "$zip_file" "$RUNNER_TEMP/remote.zip"
+            cmp "$checksum_file" "$RUNNER_TEMP/remote.zip.sha256"
+          elif [[ "$zip_exists" == false && "$sum_exists" == false ]]; then
+            az storage blob upload --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$zip_blob" --file "$zip_file" --overwrite false --only-show-errors --output none
+            az storage blob upload --auth-mode login --account-name "$ARTIFACT_STORAGE_ACCOUNT" --container-name "$ARTIFACT_CONTAINER" --name "$sum_blob" --file "$checksum_file" --overwrite false --only-show-errors --output none
+          else
+            echo "Artifact ZIP/checksum pair is incomplete; refusing overwrite." >&2
+            exit 1
+          fi
+          previous="$(az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts 'if [ -L /opt/labassist/current ]; then d=$(readlink -e /opt/labassist/current); jq -r '\''"PREVIOUS " + .version + "-" + .build + " " + .sha256'\'' "$d/.labassist-release.json"; else echo PREVIOUS_NONE; fi' --query 'value[].message' -o tsv)"
+          previous_line="$(grep -E 'PREVIOUS [0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9._-]+ [0-9a-f]{64}' <<<"$previous" | tail -n1 || true)"
+          previous_id="$(awk '{print $2}' <<<"$previous_line")"
+          previous_sha="$(awk '{print $3}' <<<"$previous_line")"
+          deploy_command="sudo /usr/local/sbin/labassist-deploy $(printf '%q' "$ARTIFACT_STORAGE_ACCOUNT") $(printf '%q' "$ARTIFACT_CONTAINER") $(printf '%q' "$zip_blob") $(printf '%q' "$sum_blob") $(printf '%q' "$version") $(printf '%q' "$build") $(printf '%q' "$commit") $(printf '%q' "$VM_UAMI_CLIENT_ID")"
+          deploy_output=""
+          if deploy_output="$(az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts "$deploy_command" --query 'value[].message' -o tsv)" && grep -F "DEPLOY_OK version=$version build=$build commit=$commit" <<<"$deploy_output"; then
+            smoke_command="sudo /usr/local/sbin/labassist-verify $(printf '%q' "$version") $(printf '%q' "$build") $(printf '%q' "$commit")"
+            if smoke_output="$(az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts "$smoke_command" --query 'value[].message' -o tsv)" && grep -F "VERIFY_OK version=$version build=$build commit=$commit" <<<"$smoke_output"; then
+              printf '%s\n' "$smoke_output"
+              exit 0
+            else
+              printf '%s\n' "$smoke_output"
+            fi
+          else
+            printf '%s\n' "$deploy_output"
+          fi
+          if [[ -n "$previous_id" && "$previous_sha" =~ ^[0-9a-f]{64}$ ]]; then
+            rollback_command="sudo /usr/local/sbin/labassist-rollback $(printf '%q' "$previous_id") $(printf '%q' "$previous_sha")"
+            az vm run-command invoke --resource-group "$RESOURCE_GROUP_NAME" --name "$VM_NAME" --subscription "$AZURE_SUBSCRIPTION_ID" --command-id RunShellScript --scripts "$rollback_command" --query 'value[].message' -o tsv
+          fi
+          echo "Release deployment or independent smoke verification failed." >&2
+          exit 1
+      - name: Summarize protected operation
+        if: always()
+        shell: bash
+        env:
+          TERRAFORM_OUTCOME: ${{ steps.infrastructure.outcome || 'not-run' }}
+          RELEASE_OUTCOME: ${{ steps.release.outcome || 'not-run' }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome || 'not-run' }}
+          PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+        run: |
+          {
+            echo "## LabAssist protected operation"
+            echo "- Action: ${MODE}"
+            echo "- Workflow run: ${GITHUB_RUN_ID} (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Terraform: ${TERRAFORM_OUTCOME}"
+            echo "- Deploy/redeploy: ${RELEASE_OUTCOME}"
+            echo "- Rollback: ${ROLLBACK_OUTCOME}"
+            echo "- Package SHA-256: ${PACKAGE_SHA256:-not-applicable}"
+            echo "- Finished UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Job result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

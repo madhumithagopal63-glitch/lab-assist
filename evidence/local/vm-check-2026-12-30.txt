@@ -1,0 +1,44 @@
+Netid State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess
+udp   UNCONN 0      0       127.0.0.53%lo:53        0.0.0.0:*          
+udp   UNCONN 0      0      10.40.1.4%eth0:68        0.0.0.0:*          
+udp   UNCONN 0      0           127.0.0.1:323       0.0.0.0:*          
+udp   UNCONN 0      0               [::1]:323          [::]:*          
+tcp   LISTEN 0      511           0.0.0.0:80        0.0.0.0:*          
+tcp   LISTEN 0      128           0.0.0.0:22        0.0.0.0:*          
+tcp   LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*          
+tcp   LISTEN 0      4096        127.0.0.1:3000      0.0.0.0:*          
+tcp   LISTEN 0      4096                *:9115            *:*          
+tcp   LISTEN 0      4096                *:9090            *:*          
+tcp   LISTEN 0      4096                *:9100            *:*          
+tcp   LISTEN 0      511              [::]:80           [::]:*          
+tcp   LISTEN 0      128              [::]:22           [::]:*          
+---
+inactive
+prometh+    2654       1  0 05:09 ?        00:02:22 /usr/bin/prometheus-node-exporter
+root        3011       1  0 05:09 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+www-data    3014    3011  0 05:09 ?        00:00:00 nginx: worker process
+www-data    3015    3011  0 05:09 ?        00:00:00 nginx: worker process
+/etc/nginx/conf.d/:
+total 8
+drwxr-xr-x 2 root root 4096 Dec 11 20:55 .
+drwxr-xr-x 8 root root 4096 Dec 30 05:09 ..
+
+/etc/nginx/sites-enabled/:
+total 8
+drwxr-xr-x 2 root root 4096 Dec 30 05:11 .
+drwxr-xr-x 8 root root 4096 Dec 30 05:09 ..
+lrwxrwxrwx 1 root root   36 Dec 30 05:11 labassist -> /etc/nginx/sites-available/labassist
+server {
+    listen 127.0.0.1:80 default_server;
+    listen [::1]:80 default_server;
+    server_name _;
+    root /opt/labassist/current;
+    index index.html;
+    server_tokens off;
+
+    location / {
+        try_files $uri $uri/ =404;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+    }
+}

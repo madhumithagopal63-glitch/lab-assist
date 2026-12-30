@@ -1,0 +1,19 @@
+#cloud-config
+bootcmd:
+  - [mkdir, -p, /opt/labassist/bootstrap-config/grafana-provisioning/datasources]
+  - [mkdir, -p, /opt/labassist/bootstrap-config/grafana-provisioning/dashboards]
+  - [mkdir, -p, /opt/labassist/bootstrap-config/scripts]
+write_files:
+  - path: /opt/labassist/bootstrap-config/.cloud-init-ready
+    owner: root:root
+    permissions: "0644"
+    content: "ready"
+%{ for path, item in files ~}
+  - path: ${path}
+    owner: root:root
+    permissions: "${item.mode}"
+    encoding: b64
+    content: "${item.content}"
+%{ endfor ~}
+runcmd:
+  - [bash, /opt/labassist/bootstrap-config/scripts/bootstrap.sh]

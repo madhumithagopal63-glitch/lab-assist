@@ -1,0 +1,18 @@
+# Copy to an ignored team-specific .tfvars file and replace with trainer values.
+# Use an SSH public key path only. Never put private keys, credentials, or tokens here.
+subscription_id               = "REPLACE_WITH_SUBSCRIPTION_ID"
+project_name                  = "labassist"
+team_id                       = "REPLACE_WITH_TEAM_ID"
+environment                   = "training"
+resource_group_name           = "REPLACE_WITH_EXISTING_RESOURCE_GROUP"
+location                      = "REPLACE_WITH_APPROVED_REGION"
+vm_name                       = "REPLACE_WITH_STABLE_VM_NAME"
+vm_size                       = "REPLACE_WITH_APPROVED_VM_SKU"
+admin_username                = "azureuser"
+ssh_public_key_path           = "REPLACE_WITH_SSH_PUB_KEY_PATH"
+allowed_ssh_cidrs              = ["REPLACE_WITH_APPROVED_CIDR"]
+vnet_address_space             = ["REPLACE_WITH_APPROVED_VNET_CIDR"]
+subnet_address_prefix          = "REPLACE_WITH_APPROVED_SUBNET_CIDR"
+vm_managed_identity_id         = "REPLACE_WITH_EXISTING_UAMI_RESOURCE_ID"
+artifact_storage_account_name  = "REPLACE_WITH_ARTIFACT_STORAGE_ACCOUNT"
+artifact_container_name        = "REPLACE_WITH_EXISTING_ARTIFACT_CONTAINER"

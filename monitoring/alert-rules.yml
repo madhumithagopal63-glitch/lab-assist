@@ -1,0 +1,48 @@
+groups:
+  - name: labassist-availability
+    interval: 15s
+    rules:
+      - alert: LabAssistApplicationDown
+        expr: probe_success{job="labassist-http"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: LabAssist health endpoint is unreachable
+          description: The local HTTP probe has failed for at least one minute.
+
+      - alert: LabAssistProbeDataMissing
+        expr: absent_over_time(probe_success{job="labassist-http"}[2m])
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: LabAssist probe samples are missing
+          description: No probe samples were received in the last two minutes; this is not treated as a successful probe.
+
+      - alert: LabAssistHighCpu
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: VM CPU utilization is high
+          description: CPU utilization exceeded 85 percent for ten minutes.
+
+      - alert: LabAssistHighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: VM memory utilization is high
+          description: Memory utilization exceeded 90 percent for ten minutes.
+
+      - alert: LabAssistHighRootDisk
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Root filesystem utilization is high
+          description: Root filesystem utilization exceeded 85 percent for ten minutes.
