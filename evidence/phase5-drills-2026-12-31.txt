@@ -25,3 +25,10 @@ Access / RBAC Exceptions:
 CLI Blob RBAC Check (2026-12-31):
 - Signed-in user: birlasoft12@directordevprosys.onmicrosoft.com
 - az role assignment list on labassistbirlas12a6b20f returned empty; az storage blob list/upload (--auth-mode login) denied for missing Blob data-plane role.
+
+[2026-12-31 Final RBAC & Rollback Verification]
+- OIDC App SP: labassist-madhu-github-oidc (appId: a129c759-4328-4610-88a1-6becf61bda18, objectId: ea8fde67-057e-464c-8616-e687332cc562)
+- Role assignment attempt by birlasoft12@directordevprosys.onmicrosoft.com (56a4fc68-be2c-49d3-837f-1a2f7181e887) failed with AuthorizationFailed (Microsoft.Authorization/roleAssignments/write) on RG-Birlasoft12; explains GitHub Actions azure/login "No subscriptions found".
+- Rollback verified: VERIFY_OK version=1.0.0 build=baseline-v1 commit=e884debfab74964357ee5bed4d046b927d2381f7 (ROLLBACK_OK).
+- Restore verified: VERIFY_OK version=2.0.0 build=manual-e884deb commit=e884debfab74964357ee5bed4d046b927d2381f7 (ROLLBACK_OK).
+- Workflow audit (.github/workflows/ci-cd.yml): missing space in rollback --scripts"sudo ... / --query, 2-arg labassist-verify vs 3-arg rollback.sh expectation, and steps: indentation check.
