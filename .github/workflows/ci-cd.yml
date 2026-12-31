@@ -196,6 +196,10 @@ jobs:
           for name in "${required[@]}"; do
             [[ -n "${!name}" ]] || { echo "Missing required GitHub variable: $name" >&2; exit 64; }
           done
+          if [[ ! "$TFSTATE_CONTAINER" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || [[ "$TFSTATE_CONTAINER" == *--* ]]; then
+            echo "Invalid TFSTATE_CONTAINER GitHub variable. Set its value to the exact Azure container name (for this team: tfstate), with no variable label, tabs, spaces, or quotes." >&2
+            exit 64
+          fi
           printf '%s\n' "$SSH_PUBLIC_KEY" > "$RUNNER_TEMP/labassist.pub"
           jq -n \
             --arg subscription_id "$AZURE_SUBSCRIPTION_ID" \
@@ -221,8 +225,8 @@ jobs:
             -backend-config="storage_account_name=$TFSTATE_SA" \
             -backend-config="container_name=$TFSTATE_CONTAINER" \
             -backend-config="key=$TFSTATE_KEY" \
-            -backend-config="use_azuread_auth=false" \
-            -backend-config="use_oidc=false"
+            -backend-config="use_azuread_auth=true" \
+            -backend-config="use_oidc=true"
           state_list="$(terraform -chdir=infra state list)"
           for address in \
             azurerm_linux_virtual_machine.labassist \
