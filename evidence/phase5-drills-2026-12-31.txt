@@ -21,3 +21,7 @@ Phase 5B Outage & Alert Drill:
 Access / RBAC Exceptions:
 - GitHub OIDC SP (a129c759-4328-4610-88a1-6becf61bda18) lacks Contributor / roleAssignments/write -> protected Actions deploy fails with "No subscriptions found".
 - Storage accounts labassistbirlas12a6b20f and labassisttfstate12 disallow shared-key auth (KeyBasedAuthenticationNotPermitted) and CLI user lacks Blob data-plane roles -> staging, symlinking, verify.sh, and rollback.sh executed via az vm run-command invoke.
+
+CLI Blob RBAC Check (2026-12-31):
+- Signed-in user: birlasoft12@directordevprosys.onmicrosoft.com
+- az role assignment list on labassistbirlas12a6b20f returned empty; az storage blob list/upload (--auth-mode login) denied for missing Blob data-plane role.
