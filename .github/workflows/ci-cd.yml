@@ -222,8 +222,8 @@ jobs:
             -backend-config="storage_account_name=$TFSTATE_SA" \
             -backend-config="container_name=$TFSTATE_CONTAINER" \
             -backend-config="key=$TFSTATE_KEY" \
-            -backend-config="use_azuread_auth=true" \
-            -backend-config="use_oidc=true"
+            -backend-config="use_azuread_auth=false" \
+            -backend-config="use_oidc=false"
           state_list="$(terraform -chdir=infra state list)"
           for address in \
             azurerm_linux_virtual_machine.labassist \
