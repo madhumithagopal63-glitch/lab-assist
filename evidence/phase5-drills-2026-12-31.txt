@@ -1,0 +1,23 @@
+Date (UTC): 2026-12-31
+Resource Group: RG-Birlasoft12 (centralindia)
+VM: Labassist-vm
+Commit: e884debfab74964357ee5bed4d046b927d2381f7
+
+Phase 4 Verification:
+- Active release: 2.0.0-manual-e884deb
+- verify.sh: VERIFY_OK version=2.0.0 build=manual-e884deb commit=e884debfab74964357ee5bed4d046b927d2381f7
+
+Phase 5A Rollback Drill (2.0.0 -> 1.0.0 -> 2.0.0):
+- Window: 2026-12-31T08:28:41Z -> 2026-12-31T08:30:17Z (96s round-trip)
+- 1.0.0-baseline-v1 SHA-256: e733e041e98a509418307fe59e0a5883e9336f5ffef6b5efb8c24f75dd10a9c7
+- 2.0.0-manual-e884deb SHA-256: 0b134a64b7522e39f6b6ffdeb9af60362b1071b4cb9ab8d5dbbd9c337e56d346
+- RPO: 0
+
+Phase 5B Outage & Alert Drill:
+- Stop: 2026-12-31T08:31:50Z (nginx -> inactive)
+- Alert: LabAssistApplicationDown (severity=critical, state=pending, activeAt=2026-12-31T08:32:04.701994517Z)
+- Start & recovery: 2026-12-31T08:32:54Z -> {"status":"ok","service":"labassist","version":"2.0.0"}
+
+Access / RBAC Exceptions:
+- GitHub OIDC SP (a129c759-4328-4610-88a1-6becf61bda18) lacks Contributor / roleAssignments/write -> protected Actions deploy fails with "No subscriptions found".
+- Storage accounts labassistbirlas12a6b20f and labassisttfstate12 disallow shared-key auth (KeyBasedAuthenticationNotPermitted) and CLI user lacks Blob data-plane roles -> staging, symlinking, verify.sh, and rollback.sh executed via az vm run-command invoke.
